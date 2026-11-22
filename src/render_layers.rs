@@ -98,17 +98,54 @@ pub fn layer_visibility_system(
 
 pub fn view_mode_visibility_system(
     view_mode: Res<RenderViewMode>,
-    mut query: Query<(&ViewModeVisibility, &mut Visibility)>,
+    mut queries: ParamSet<(
+        Query<(&ViewModeVisibility, &mut Visibility)>,
+        Query<(&ViewModeVisibility, &mut Visibility), Changed<ViewModeVisibility>>,
+    )>,
 ) {
-    if !view_mode.is_changed() {
-        return;
+    if view_mode.is_changed() {
+        for (view_marker, mut visibility) in &mut queries.p0() {
+            *visibility = if view_marker.0 == *view_mode {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            };
+        }
+    } else {
+        for (view_marker, mut visibility) in &mut queries.p1() {
+            *visibility = if view_marker.0 == *view_mode {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            };
+        }
     }
+}
 
-    for (view_marker, mut visibility) in &mut query {
-        *visibility = if view_marker.0 == *view_mode {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn newly_spawned_entities_follow_current_view_mode() {
+        let mut app = App::new();
+        app.insert_resource(RenderViewMode::ThreeD)
+            .add_systems(Update, view_mode_visibility_system)
+            .update();
+
+        let entity = app
+            .world_mut()
+            .spawn((
+                ViewModeVisibility(RenderViewMode::ThreeD),
+                Visibility::Hidden,
+            ))
+            .id();
+
+        app.update();
+
+        assert_eq!(
+            app.world().get::<Visibility>(entity),
+            Some(&Visibility::Inherited)
+        );
     }
 }

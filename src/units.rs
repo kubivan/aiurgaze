@@ -126,15 +126,6 @@ pub struct UnitProto(pub Unit);
 #[derive(Component, Default)]
 pub struct CurrentOrderAbility(pub Option<u32>);
 
-#[derive(Component)]
-pub struct HealthBar;
-
-#[derive(Component)]
-pub struct ShieldBar;
-
-#[derive(Component)]
-pub struct BuildProgressBar;
-
 /// === Unit handling logic ===
 /// Resource to store unit tags seen in the current observation for cleanup phase
 #[derive(Resource, Default)]
