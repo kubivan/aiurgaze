@@ -37,8 +37,8 @@ use crate::render_view::RenderViewMode;
 use crate::sources::game::{create_game_info_stream, GameResponseStream, VisionMode};
 use crate::ui::VisionModeChannel;
 use crate::units::{
-    apply_observation_units, ObservationUnitTags, Unit3dRenderAssets, UnitBuildProgress,
-    UnitRegistry,
+    apply_observation_units, ObservationUnitTags, ProductionIconVisuals, Unit3dRenderAssets,
+    UnitBuildProgress, UnitRegistry,
 };
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -1282,7 +1282,7 @@ fn handle_units_for_frame(
     registry: &mut ResMut<UnitRegistry>,
     entity_system: &Res<EntitySystem>,
     units: &[sc2_proto::raw::Unit],
-    unit_query: Query<&UnitBuildProgress>,
+    unit_query: Query<(Option<&UnitBuildProgress>, Option<&ProductionIconVisuals>)>,
     seen_tags: &mut ResMut<ObservationUnitTags>,
     map_res: &Option<ResMut<MapResource>>,
     visual_assets: &mut Unit3dRenderAssets,
@@ -1432,7 +1432,7 @@ pub fn render_current_frame(
     mut registry: ResMut<UnitRegistry>,
     entity_system: Res<EntitySystem>,
     mut tile_color_query: Query<&mut TileColor>,
-    unit_query: Query<&UnitBuildProgress>,
+    unit_query: Query<(Option<&UnitBuildProgress>, Option<&ProductionIconVisuals>)>,
     mut seen_tags: ResMut<ObservationUnitTags>,
     layer_registry: Res<LayerRegistry>,
     mut fog_data: Option<ResMut<FogOfWarData>>,

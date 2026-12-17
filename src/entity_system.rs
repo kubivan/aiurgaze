@@ -12,6 +12,8 @@ pub struct EntitySystem {
     pub icon_handles: HashMap<u32, Handle<Image>>,
     /// Display configuration by unit ID (from entities.toml)
     pub display_config: HashMap<u32, EntityDisplayInfo>,
+    /// Produced unit type by SC2 ability ID (from data/data.json)
+    production_by_ability: HashMap<u32, u32>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, Default)]
@@ -46,6 +48,13 @@ impl EntitySystem {
         info!("Loading EntitySystem...");
 
         let data_dir = get_data_dir();
+        let data_path = data_dir.join("data.json");
+        let data_content = std::fs::read_to_string(&data_path)
+            .unwrap_or_else(|_| panic!("Failed to read {:?}", data_path));
+        let game_data: serde_json::Value =
+            serde_json::from_str(&data_content).expect("Failed to parse data.json");
+        let production_by_ability = production_ability_map(&game_data)
+            .expect("Failed to load production mappings from data.json");
 
         // Display configuration by unit ID (from entities.toml)
         let mut map_config = MapConfig::default();
@@ -92,7 +101,13 @@ impl EntitySystem {
             map_config,
             icon_handles,
             display_config,
+            production_by_ability,
         }
+    }
+
+    /// Get the unit type produced by an SC2 ability, if it is a production ability.
+    pub fn get_produced_unit(&self, ability_id: u32) -> Option<u32> {
+        self.production_by_ability.get(&ability_id).copied()
     }
 
     /// Get pre-loaded icon handle for a unit type
@@ -113,8 +128,53 @@ impl EntitySystem {
     }
 }
 
+fn production_ability_map(data: &serde_json::Value) -> Result<HashMap<u32, u32>, &'static str> {
+    let abilities = data
+        .get("Ability")
+        .and_then(serde_json::Value::as_array)
+        .ok_or("missing Ability array")?;
+
+    Ok(abilities
+        .iter()
+        .filter_map(|ability| {
+            let ability_id = ability.get("id")?.as_u64()? as u32;
+            let produced_unit = ability
+                .get("target")?
+                .as_object()?
+                .values()
+                .find_map(|target| target.get("produces")?.as_u64())?
+                as u32;
+            Some((ability_id, produced_unit))
+        })
+        .collect())
+}
+
 /// Startup system to initialize EntitySystem
 pub fn setup_entity_system(mut commands: Commands, asset_server: Res<AssetServer>) {
     let entity_system = EntitySystem::load(&asset_server);
     commands.insert_resource(entity_system);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::production_ability_map;
+
+    #[test]
+    fn maps_production_abilities_to_their_output_units() {
+        let data = serde_json::json!({
+            "Ability": [
+                {"id": 560, "target": {"Train": {"produces": 48}}},
+                {"id": 417, "target": {"Morph": {"produces": 36}}},
+                {"id": 195, "target": "PointOrUnit"},
+                {"id": 999, "target": {"Research": {"upgrade": 1}}}
+            ]
+        });
+
+        let mappings = production_ability_map(&data).unwrap();
+
+        assert_eq!(mappings.get(&560), Some(&48));
+        assert_eq!(mappings.get(&417), Some(&36));
+        assert!(!mappings.contains_key(&195));
+        assert!(!mappings.contains_key(&999));
+    }
 }

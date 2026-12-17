@@ -140,6 +140,7 @@ dependencies = [
  "rfd",
  "sc2-proto",
  "serde",
+ "serde_json",
  "thiserror 2.0.19",
  "tokio",
  "tokio-stream",
@@ -1266,7 +1267,7 @@ dependencies = [
 [[package]]
 name = "bevy_health_bar3d"
 version = "3.10.0"
-source = "git+https://github.com/kubivan/bevy_health_bar.git?branch=main#3e55900cebb0e581795a091abdcd131bfa014724"
+source = "git+https://github.com/kubivan/bevy_health_bar.git?branch=main#ac158aca9df3db283f711e16ed52bfd6576d0b1b"
 dependencies = [
  "bevy",
  "ordered-float 4.6.0",
@@ -5015,7 +5016,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d8fae84b431384b68627d0f9b3b1245fcf9f46f6c0e3dc902e9dce64edd1967"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.48.0",
 ]
 
 [[package]]
@@ -7215,7 +7216,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.48.0",
 ]
 
 [[package]]

@@ -126,6 +126,13 @@ pub struct UnitProto(pub Unit);
 #[derive(Component, Default)]
 pub struct CurrentOrderAbility(pub Option<u32>);
 
+#[derive(Component)]
+pub(crate) struct ProductionIconVisuals {
+    icon: Entity,
+    progress_background: Entity,
+    progress_fill: Entity,
+}
+
 /// === Unit handling logic ===
 /// Resource to store unit tags seen in the current observation for cleanup phase
 #[derive(Resource, Default)]
@@ -165,7 +172,7 @@ pub fn apply_observation_units(
     registry: &mut ResMut<UnitRegistry>,
     entity_system: &Res<EntitySystem>,
     units: &[Unit],
-    unit_query: Query<&UnitBuildProgress>,
+    unit_query: Query<(Option<&UnitBuildProgress>, Option<&ProductionIconVisuals>)>,
     seen_tags: &mut ResMut<ObservationUnitTags>,
     map_size: Option<(f32, f32)>,
     visual_assets: &mut Unit3dRenderAssets,
@@ -202,6 +209,16 @@ pub fn apply_observation_units(
         let unit_radius = unit.radius.unwrap_or(1.0);
 
         let first_order_ability = unit.orders.first().and_then(|order| order.ability_id);
+        let production = unit.orders.first().and_then(|order| {
+            let ability_id = order.ability_id?;
+            let unit_type = entity_system.get_produced_unit(ability_id)?;
+            let progress = order
+                .progress
+                .filter(|progress| progress.is_finite())
+                .unwrap_or_default()
+                .clamp(0.0, 1.0);
+            Some((unit_type, progress))
+        });
         let render_z = render_z_for_alliance(unit.alliance);
 
         //Apply reddish tint for enemy units
@@ -251,7 +268,9 @@ pub fn apply_observation_units(
             }
 
             // Prevent flickering: only insert/remove build progress bar if needed
-            let has_build_progress = unit_query.get(entity).is_ok();
+            let has_build_progress = unit_query
+                .get(entity)
+                .is_ok_and(|(build_progress, _)| build_progress.is_some());
             if build_progress < 1.0 {
                 commands
                     .entity(entity)
@@ -262,6 +281,20 @@ pub fn apply_observation_units(
                     .remove::<BarSettings<UnitBuildProgress>>();
                 commands.entity(entity).remove::<UnitBuildProgress>();
             }
+
+            update_production_icon(
+                commands,
+                asset_server,
+                entity_system,
+                entity,
+                unit_query
+                    .get(entity)
+                    .ok()
+                    .and_then(|(_, visuals)| visuals),
+                production,
+                size,
+                tile_size,
+            );
         } else {
             // Spawn new sprite based on config (without text label)
             // Inside the else block for spawning new units
@@ -290,6 +323,17 @@ pub fn apply_observation_units(
                     CurrentOrderAbility(first_order_ability),
                 ))
                 .id();
+
+            update_production_icon(
+                commands,
+                asset_server,
+                entity_system,
+                entity,
+                None,
+                production,
+                size,
+                tile_size,
+            );
 
             // Conditionally add shield bar
             if max_shield > 0.0 {
@@ -332,6 +376,115 @@ pub fn apply_observation_units(
             );
             registry.map.insert(tag, entity);
         }
+    }
+}
+
+fn update_production_icon(
+    commands: &mut Commands,
+    asset_server: &Res<AssetServer>,
+    entity_system: &Res<EntitySystem>,
+    producer: Entity,
+    visuals: Option<&ProductionIconVisuals>,
+    production: Option<(u32, f32)>,
+    producer_size: Vec2,
+    tile_size: f32,
+) {
+    let Some((unit_type, progress)) = production else {
+        if let Some(visuals) = visuals {
+            for child in [
+                visuals.icon,
+                visuals.progress_background,
+                visuals.progress_fill,
+            ] {
+                commands.entity(child).insert(Visibility::Hidden);
+            }
+        }
+        return;
+    };
+
+    let icon_size = tile_size.min(producer_size.x).min(producer_size.y);
+    let bar_size = Vec2::new(icon_size, (icon_size * 0.1).max(1.0));
+    let bar_offset = Vec2::new(0.0, -icon_size * 0.42);
+    let fill_width = bar_size.x * progress;
+    let fill_offset_x = -(bar_size.x - fill_width) / 2.0;
+    let icon_sprite = Sprite {
+        image: entity_system.get_icon_handle(unit_type, asset_server),
+        custom_size: Some(Vec2::splat(icon_size)),
+        ..default()
+    };
+    let icon_transform = Transform::from_xyz(0.0, 0.0, 1.0);
+    let background_sprite = Sprite {
+        color: Color::srgb(0.08, 0.09, 0.1),
+        custom_size: Some(bar_size),
+        ..default()
+    };
+    let background_transform = Transform::from_xyz(bar_offset.x, bar_offset.y, 1.1);
+    let fill_sprite = Sprite {
+        color: Color::srgb(0.25, 0.9, 0.35),
+        custom_size: Some(Vec2::new(fill_width, bar_size.y)),
+        ..default()
+    };
+    let fill_transform =
+        Transform::from_xyz(bar_offset.x + fill_offset_x, bar_offset.y, 1.2);
+
+    if let Some(visuals) = visuals {
+        commands.entity(visuals.icon).insert((
+            icon_sprite,
+            icon_transform,
+            Visibility::Inherited,
+        ));
+        commands.entity(visuals.progress_background).insert((
+            background_sprite,
+            background_transform,
+            Visibility::Inherited,
+        ));
+        commands.entity(visuals.progress_fill).insert((
+            fill_sprite,
+            fill_transform,
+            if progress > 0.0 {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            },
+        ));
+    } else {
+        let view_mode = ViewModeVisibility(RenderViewMode::TwoD);
+        let icon = commands
+            .spawn((
+                icon_sprite,
+                icon_transform,
+                Visibility::Inherited,
+                view_mode,
+                ChildOf(producer),
+            ))
+            .id();
+        let progress_background = commands
+            .spawn((
+                background_sprite,
+                background_transform,
+                Visibility::Inherited,
+                view_mode,
+                ChildOf(producer),
+            ))
+            .id();
+        let progress_fill = commands
+            .spawn((
+                fill_sprite,
+                fill_transform,
+                if progress > 0.0 {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                },
+                view_mode,
+                ChildOf(producer),
+            ))
+            .id();
+        commands.entity(producer).insert(ProductionIconVisuals {
+            icon,
+            progress_background,
+            progress_fill,
+        });
     }
 }
 
